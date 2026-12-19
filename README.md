@@ -33,8 +33,11 @@ Everything happens on the local link: no internet connection, accounts, or telem
 - **Exactly what you choose.** Files and folders are picked through the Storage Access Framework;
   only the selected documents are exposed. No broad storage permissions.
 - **Folder browsing.** The web UI walks into folders and serves their contents as a
-  library-style tile grid: cover art is extracted from EPUBs (placeholder art for books
-  without one), folders and files are visually distinct, and entries sort newest first.
+  library-style tile grid: cover art is extracted from EPUB, MOBI/AZW, FB2, CBZ and
+  other containers where the format allows it (best-effort signature scan for PDF
+  and friends, placeholder art otherwise), folders and files are visually distinct,
+  and entries sort newest first. See [docs/FORMATS.md](docs/FORMATS.md) for the
+  per-format matrix and the extractor architecture.
 - **Self-explanatory address.** Candidate addresses are auto-detected and labeled
   (hotspot / Wi-Fi / other); tap one to copy it.
 - **Old-browser-friendly web UI.** Plain HTML, no JavaScript, large tap targets — built for

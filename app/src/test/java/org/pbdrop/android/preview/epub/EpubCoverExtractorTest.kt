@@ -1,15 +1,25 @@
-package org.pbdrop.android.server
+package org.pbdrop.android.preview.epub
 
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.pbdrop.android.preview.CoverSource
 
-class EpubCoverTest {
+class EpubCoverExtractorTest {
+
+    private val extractor = EpubCoverExtractor()
+
+    private fun sourceOf(bytes: ByteArray): CoverSource = object : CoverSource {
+        override val sizeBytes: Long = bytes.size.toLong()
+
+        override fun open(): InputStream = ByteArrayInputStream(bytes)
+    }
 
     private val containerXml = """
         <?xml version="1.0"?>
@@ -52,7 +62,7 @@ class EpubCoverTest {
             "OEBPS/images/cover.jpg" to coverBytes,
         )
 
-        val cover = EpubCover.extract { ByteArrayInputStream(epub) }
+        val cover = extractor.extract(sourceOf(epub))
 
         assertEquals("image/jpeg", cover?.mimeType)
         assertArrayEquals(coverBytes, cover?.bytes)
@@ -78,7 +88,7 @@ class EpubCoverTest {
             "Images/cover.png" to coverBytes,
         )
 
-        val cover = EpubCover.extract { ByteArrayInputStream(epub) }
+        val cover = extractor.extract(sourceOf(epub))
 
         assertEquals("image/png", cover?.mimeType)
         assertArrayEquals(coverBytes, cover?.bytes)
@@ -99,19 +109,18 @@ class EpubCoverTest {
             "OEBPS/content.opf" to opf,
         )
 
-        assertNull(EpubCover.extract { ByteArrayInputStream(epub) })
+        assertNull(extractor.extract(sourceOf(epub)))
     }
 
     @Test
     fun returnsNullForGarbageInput() {
-        assertNull(EpubCover.extract { ByteArrayInputStream("not a zip".toByteArray()) })
-        assertNull(EpubCover.extract { null })
+        assertNull(extractor.extract(sourceOf("not a zip".toByteArray())))
     }
 
     @Test
     fun resolvesRelativeHrefs() {
-        assertEquals("OEBPS/images/cover.jpg", EpubCover.resolveHref("OEBPS", "images/cover.jpg"))
-        assertEquals("Images/cover.png", EpubCover.resolveHref("OEBPS", "../Images/cover.png"))
-        assertEquals("cover.jpg", EpubCover.resolveHref("", "./cover.jpg"))
+        assertEquals("OEBPS/images/cover.jpg", extractor.resolveHref("OEBPS", "images/cover.jpg"))
+        assertEquals("Images/cover.png", extractor.resolveHref("OEBPS", "../Images/cover.png"))
+        assertEquals("cover.jpg", extractor.resolveHref("", "./cover.jpg"))
     }
 }

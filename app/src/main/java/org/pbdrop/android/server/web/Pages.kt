@@ -1,8 +1,5 @@
 package org.pbdrop.android.server.web
 
-import android.content.ContentResolver
-import android.net.Uri
-import org.pbdrop.android.data.DocumentAccess
 import org.pbdrop.android.data.DocumentEntry
 import org.pbdrop.android.data.RootKind
 import org.pbdrop.android.data.SharedRoot
@@ -23,7 +20,7 @@ object Pages {
     private const val TILE_FILE = "/art/tile_file.png"
     private const val TILE_UP = "/art/tile_up.png"
 
-    fun index(cr: ContentResolver, roots: List<SharedRoot>): String {
+    fun index(roots: List<SharedRoot>, metaProvider: (SharedRoot) -> Pair<String, Long>): String {
         val tiles = StringBuilder()
         if (roots.isEmpty()) {
             return document(
@@ -38,7 +35,7 @@ object Pages {
                     tiles.append(tile("/b/$i", TILE_FOLDER, root.name + "/", ""))
 
                 RootKind.FILE -> {
-                    val (name, size) = DocumentAccess.fileMeta(cr, Uri.parse(root.uri))
+                    val (name, size) = metaProvider(root)
                     val art =
                         if (name.endsWith(".epub", ignoreCase = true)) "/c/$i" else TILE_FILE
                     tiles.append(tile("/d/$i", art, name, sizeMeta(size)))
