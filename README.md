@@ -84,6 +84,8 @@ an unsigned APK. Never commit keystores or passwords.
 
 A Gradle dependency cache is kept in the `pbdrop-gradle` Docker volume to speed up rebuilds.
 
+UI smoke tests without a physical device: see [docs/EMULATOR.md](docs/EMULATOR.md).
+
 ## Installing on the phone
 
 1. Copy the APK to the phone and install it (allow "install unknown apps" for the app you use to
