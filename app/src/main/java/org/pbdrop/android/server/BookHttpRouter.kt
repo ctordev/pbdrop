@@ -28,6 +28,7 @@ import java.net.URLEncoder
  *  - GET /d/<root>/<segments...>   download a shared file
  *  - GET /c/<root>/<segments...>   cover art of a shared file (EPUB), or a
  *                                  bundled placeholder when there is none
+ *  - GET /art/<name>               bundled tile artwork (folder/file/up)
  *
  * Segments after the root index are base64url-encoded document ids.
  * NanoHTTPD percent-decodes the request URI before serving, and raw
@@ -69,6 +70,8 @@ class BookHttpRouter(
                     val root = rootIndex?.let { repository.roots().getOrNull(it) }
                     if (root == null) errorResponse("Not found") else cover(root, segments.drop(2))
                 }
+
+                segments[0] == "art" && segments.size == 2 -> tileAsset(segments[1])
 
                 else -> errorResponse("Not found")
             }
@@ -132,10 +135,23 @@ class BookHttpRouter(
      * bundled placeholder, so the library page renders uniformly.
      */
     private fun cover(root: SharedRoot, encodedSegments: List<String>): Response {
-        val walk = walk(root, encodedSegments)
-        if (walk !is TreeWalk.File) return errorResponse("Not found")
-        val entry = walk.entry
-        val key = "${entry.docId}:${entry.lastModified}"
+        val entry = if (root.kind == RootKind.FILE) {
+            if (encodedSegments.isNotEmpty()) return errorResponse("Not found")
+            val (name, size) =
+                DocumentAccess.fileMeta(context.contentResolver, Uri.parse(root.uri))
+            DocumentEntry(docId = root.uri, name = name, isDirectory = false, size = size)
+        } else {
+            val walk = walk(root, encodedSegments)
+            if (walk !is TreeWalk.File) return errorResponse("Not found")
+            walk.entry
+        }
+        val key = if (root.kind == RootKind.TREE) {
+            "${entry.docId}:${entry.lastModified}"
+        } else {
+            // Single-file roots carry no document id; name plus size is a
+            // good enough invalidation key.
+            "${entry.name}:${entry.size}"
+        }
         val cover = coverCache.get(key) ?: extractCover(root, entry).let {
             (it ?: EpubCover.Cover.NO_COVER).also { cached -> coverCache.put(key, cached) }
         }
@@ -148,10 +164,27 @@ class BookHttpRouter(
 
     private fun extractCover(root: SharedRoot, entry: DocumentEntry): EpubCover.Cover? {
         if (!entry.name.endsWith(".epub", ignoreCase = true)) return null
-        val treeUri = Uri.parse(root.uri)
-        return EpubCover.extract {
-            DocumentAccess.openDocument(context.contentResolver, treeUri, entry.docId)
+        return EpubCover.extract { openForCover(root, entry) }
+    }
+
+    private fun openForCover(root: SharedRoot, entry: DocumentEntry): InputStream? =
+        when (root.kind) {
+            RootKind.TREE -> DocumentAccess.openDocument(
+                context.contentResolver,
+                Uri.parse(root.uri),
+                entry.docId
+            )
+
+            RootKind.FILE -> context.contentResolver.openInputStream(Uri.parse(root.uri))
         }
+
+    /** Bundled tile artwork, served from a small in-memory cache. */
+    private fun tileAsset(name: String): Response {
+        if (name !in TILE_ASSETS) return errorResponse("Not found")
+        val bytes = assetCache.getOrPut(name) {
+            context.assets.open(name).use { it.readBytes() }
+        }
+        return imageResponse(bytes, "image/png")
     }
 
     private val placeholderBytes: ByteArray by lazy {
@@ -200,6 +233,9 @@ class BookHttpRouter(
         private val coverCache = object : LruCache<String, EpubCover.Cover>(8 * 1024 * 1024) {
             override fun sizeOf(key: String, value: EpubCover.Cover): Int = value.bytes.size
         }
+
+        private val TILE_ASSETS = setOf("tile_folder.png", "tile_file.png", "tile_up.png")
+        private val assetCache = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
 
         fun encodeSegment(docId: String): String =
             Base64.encodeToString(docId.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)
