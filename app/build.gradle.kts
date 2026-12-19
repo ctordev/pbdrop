@@ -1,7 +1,18 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Release signing configuration, loaded from an untracked keystore.properties.
+// Lookup order: PBDROP_KEYSTORE_PROPS environment variable (absolute path),
+// then keystore.properties in the repository root. When absent, release
+// builds stay unsigned.
+val keystorePropsFile = System.getenv("PBDROP_KEYSTORE_PROPS")
+    ?.let { file(it) }
+    ?: rootProject.file("keystore.properties")
+val hasReleaseKeystore = keystorePropsFile.isFile
 
 android {
     namespace = "org.pbdrop.android"
@@ -15,9 +26,29 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        if (hasReleaseKeystore) {
+            create("release") {
+                val props = Properties()
+                keystorePropsFile.inputStream().use { props.load(it) }
+                val propsDir = keystorePropsFile.parentFile
+                    ?: error("keystore.properties has no directory")
+                // storeFile is resolved relative to the properties file, so the
+                // same config works on the host and inside the build container.
+                storeFile = propsDir.resolve(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

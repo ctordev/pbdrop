@@ -59,20 +59,28 @@ All builds run inside a devcontainer (Dockerfile with JDK 17 + Android SDK 34). 
 SDK is required.
 
 ```sh
-./build.sh image   # build the container image (first run downloads ~2 GB)
-./build.sh apk     # build the debug APK
-./build.sh gradle test   # run JVM unit tests
-./build.sh shell   # interactive shell inside the build container
+./build.sh image          # build the container image (first run downloads ~2 GB)
+./build.sh apk            # debug APK          -> bin/pbdrop-debug.apk
+./build.sh release        # signed release APK -> bin/pbdrop-release.apk
+./build.sh init-keystore  # generate the local release keystore (once)
+./build.sh gradle test    # run JVM unit tests
+./build.sh shell          # interactive shell inside the build container
 ```
 
 Alternatively, open the project with VS Code Dev Containers or the devcontainer CLI — they use the
 same `.devcontainer/` definition.
 
-The Gradle wrapper is committed. `./build.sh apk` produces a sideload-ready APK:
+The Gradle wrapper is committed. `./build.sh apk` produces a sideload-ready debug APK in `bin/`.
 
-```
-bin/pbdrop-debug.apk
-```
+### Release signing
+
+Release builds are signed with a keystore that lives **outside the repository**, by default in
+`~/.local/share/pbdrop/` (override with `PBDROP_KEYSTORE_DIR`). `./build.sh init-keystore`
+generates the keystore and a `keystore.properties` with a random password (mode 600), once. The
+Gradle build picks the configuration up from the `PBDROP_KEYSTORE_PROPS` environment variable (set
+by `build.sh`) or from an untracked `keystore.properties` in the repository root. Without the
+configuration, `./build.sh release` refuses to run; a plain `gradle assembleRelease` then produces
+an unsigned APK. Never commit keystores or passwords.
 
 A Gradle dependency cache is kept in the `pbdrop-gradle` Docker volume to speed up rebuilds.
 

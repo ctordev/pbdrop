@@ -9,6 +9,9 @@ build/
 # Local machine configuration (SDK paths, etc.) — never commit
 local.properties
 
+# Release signing — never commit
+keystore.properties
+
 # Build artifacts
 bin/
 *.apk
