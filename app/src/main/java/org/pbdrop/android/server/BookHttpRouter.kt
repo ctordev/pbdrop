@@ -3,7 +3,9 @@ package org.pbdrop.android.server
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import android.util.Log
 import fi.iki.elonen.NanoHTTPD
+import org.pbdrop.android.R
 import org.pbdrop.android.data.BookRepository
 import org.pbdrop.android.data.DocumentAccess
 import org.pbdrop.android.data.RootKind
@@ -88,8 +90,12 @@ class BookHttpRouter(
                 if (encodedSegments.isNotEmpty()) return errorResponse("Not found")
                 val uri = Uri.parse(root.uri)
                 val (name, size) = DocumentAccess.fileMeta(context.contentResolver, uri)
-                val stream = runCatching { context.contentResolver.openInputStream(uri) }
-                    .getOrNull() ?: return errorResponse("Cannot open file")
+                val stream = try {
+                    context.contentResolver.openInputStream(uri)
+                } catch (e: Exception) {
+                    Log.e(TAG, "open failed for $uri", e)
+                    null
+                } ?: return errorResponse(context.getString(R.string.error_cannot_open))
                 fileResponse(stream, name, size)
             }
 
@@ -103,17 +109,18 @@ class BookHttpRouter(
                         treeUri,
                         walk.entry.docId
                     )
-                        ?: return errorResponse("Cannot open file")
+                        ?: return errorResponse(context.getString(R.string.error_cannot_open))
                 fileResponse(stream, walk.entry.name, walk.entry.size)
             }
         }
     }
 
     private fun fileResponse(stream: InputStream, name: String, size: Long): Response {
+        val contentType = MimeTypes.forFileName(name)
         val response = if (size >= 0) {
-            NanoHTTPD.newFixedLengthResponse(Response.Status.OK, MIME_OCTET_STREAM, stream, size)
+            NanoHTTPD.newFixedLengthResponse(Response.Status.OK, contentType, stream, size)
         } else {
-            NanoHTTPD.newChunkedResponse(Response.Status.OK, MIME_OCTET_STREAM, stream)
+            NanoHTTPD.newChunkedResponse(Response.Status.OK, contentType, stream)
         }
         response.addHeader(
             "Content-Disposition",
@@ -133,7 +140,7 @@ class BookHttpRouter(
         NanoHTTPD.newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAIN_UTF8, message)
 
     companion object {
-        const val MIME_OCTET_STREAM = "application/octet-stream"
+        private const val TAG = "PBDrop"
 
         private const val MIME_HTML_UTF8 = "text/html; charset=utf-8"
         private const val MIME_PLAIN_UTF8 = "text/plain; charset=utf-8"

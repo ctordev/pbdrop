@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import android.util.Log
 import java.io.InputStream
 
 /** Thin helpers over the Storage Access Framework. */
@@ -78,9 +79,12 @@ object DocumentAccess {
     }
 
     fun openDocument(cr: ContentResolver, treeUri: Uri, docId: String): InputStream? =
-        runCatching {
+        try {
             cr.openInputStream(DocumentsContract.buildDocumentUri(treeUri.authority, docId))
-        }.getOrNull()
+        } catch (e: Exception) {
+            Log.e("PBDrop", "openDocument failed for docId=$docId", e)
+            null
+        }
 
     /**
      * Walks [docIds] (resolved document ids) from the tree root and reports

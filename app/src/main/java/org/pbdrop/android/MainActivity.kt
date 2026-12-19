@@ -146,28 +146,28 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addFileRoot(uri: Uri) {
-        persistReadPermission(uri)
+        if (!persistReadPermission(uri)) showSnackbar(getString(R.string.perm_warning))
         val (name, _) = DocumentAccess.fileMeta(contentResolver, uri)
         repository.add(SharedRoot(uri.toString(), RootKind.FILE, name))
         refresh()
     }
 
     private fun addTreeRoot(uri: Uri) {
-        persistReadPermission(uri)
+        if (!persistReadPermission(uri)) showSnackbar(getString(R.string.perm_warning))
         val name = DocumentAccess.treeName(contentResolver, uri)
         repository.add(SharedRoot(uri.toString(), RootKind.TREE, name))
         refresh()
     }
 
-    private fun persistReadPermission(uri: Uri) {
-        try {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-        } catch (e: SecurityException) {
-            // The provider refused persistent access; serving still works until reboot.
-        }
+    private fun persistReadPermission(uri: Uri): Boolean = try {
+        contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+        true
+    } catch (e: SecurityException) {
+        // The provider refused persistent access; serving may stop after a restart.
+        false
     }
 
     private fun refresh() {
