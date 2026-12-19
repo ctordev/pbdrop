@@ -126,8 +126,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun toggleServer() {
         if (BookServerService.running) {
-            stopService(Intent(this, BookServerService::class.java))
-            refresh()
+            stopServer()
             return
         }
         val port = etPort.text.toString().toIntOrNull()
@@ -144,6 +143,26 @@ class MainActivity : AppCompatActivity() {
         }
         // Give the service a moment to bind the port before refreshing state.
         snackbarRoot.postDelayed({ refresh() }, 400)
+    }
+
+    /**
+     * stopService() destroys the service asynchronously (onDestroy runs on a
+     * later main-looper pass), so refreshing right away would read the stale
+     * running flag and leave the button text unchanged. Poll the flag until
+     * the service is really down, then refresh.
+     */
+    private fun stopServer() {
+        stopService(Intent(this, BookServerService::class.java))
+        pollForStateChange(0)
+    }
+
+    private fun pollForStateChange(attempt: Int) {
+        if (isFinishing) return
+        if (!BookServerService.running || attempt >= MAX_STOP_POLLS) {
+            refresh()
+            return
+        }
+        snackbarRoot.postDelayed({ pollForStateChange(attempt + 1) }, STOP_POLL_INTERVAL_MS)
     }
 
     private fun addFileRoot(uri: Uri) {
@@ -176,6 +195,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "PBDrop"
+        private const val MAX_STOP_POLLS = 20
+        private const val STOP_POLL_INTERVAL_MS = 100L
     }
 
     private fun refresh() {
