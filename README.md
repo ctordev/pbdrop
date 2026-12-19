@@ -89,9 +89,15 @@ A Gradle dependency cache is kept in the `pbdrop-gradle` Docker volume to speed 
 - **Hotspot band:** if an older reader cannot see the network, set the hotspot band to 2.4 GHz in
   the phone's tethering settings.
 - **"No internet" warning:** expected and harmless — PB Drop works purely locally.
-- **Where files land:** the e-reader browser saves downloads to its own downloads folder; on some
-  devices and firmware the book appears in the library after being opened. This is
-  device-specific.
+- **Where files land:** on PocketBook (e.g. Touch HD 3 / PB632, Chromium-based browser), downloads
+  go to the **Downloads** folder (`/mnt/ext1/Downloads`) by default and can be re-opened from the
+  browser menu → **Downloads**; downloaded books are indexed into the Library by the firmware
+  scanner. The destination folder is configurable in the reader's browser settings. On other
+  devices the behaviour may differ.
+- **Why the web UI looks like this:** the PB632 browser handles plain HTTP, UTF-8 pages and direct
+  file links best. PB Drop therefore serves JS-free HTML, uses `application/octet-stream` with
+  `Content-Disposition: attachment`, ASCII-safe filenames, and never uses redirects or session
+  cookies on download URLs.
 - **Security:** the server is plain HTTP and reachable by anyone connected to the same network.
   Use it on trusted networks and press **Stop** when you are done.
 
