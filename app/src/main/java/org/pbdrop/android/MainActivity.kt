@@ -17,6 +17,7 @@ import android.view.View
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -29,7 +30,10 @@ import org.pbdrop.android.data.SharedPrefsBookRepository
 import org.pbdrop.android.data.SharedRoot
 import org.pbdrop.android.net.LocalAddresses
 import org.pbdrop.android.server.BookServerService
+import org.pbdrop.android.server.Indexer
 import org.pbdrop.android.util.Formats
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /** Single screen: manage shared roots and control the book server. */
 class MainActivity : AppCompatActivity() {
@@ -43,6 +47,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var vaAddresses: LinearLayout
     private lateinit var vaRoots: LinearLayout
     private lateinit var emptyState: View
+    private lateinit var indexRow: View
+    private lateinit var tvIndex: TextView
+    private lateinit var indexBar: ProgressBar
+
+    /** Single background worker for library pre-indexing. */
+    private val indexExecutor: ExecutorService = Executors.newSingleThreadExecutor()
+
+    @Volatile
+    private var indexing = false
+
+    @Volatile
+    private var activeIndexer: Indexer? = null
 
     private val pickFiles =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -78,6 +94,9 @@ class MainActivity : AppCompatActivity() {
         vaAddresses = findViewById(R.id.vaAddresses)
         vaRoots = findViewById(R.id.vaRoots)
         emptyState = findViewById(R.id.emptyState)
+        indexRow = findViewById(R.id.indexRow)
+        tvIndex = findViewById(R.id.tvIndex)
+        indexBar = findViewById(R.id.indexBar)
 
         etPort.setText(BookServerService.DEFAULT_PORT.toString())
         btnToggle.setOnClickListener { toggleServer() }
@@ -127,6 +146,7 @@ class MainActivity : AppCompatActivity() {
     private fun toggleServer() {
         if (BookServerService.running) {
             stopServer()
+            stopIndexing()
             return
         }
         val port = etPort.text.toString().toIntOrNull()
@@ -143,6 +163,57 @@ class MainActivity : AppCompatActivity() {
         }
         // Give the service a moment to bind the port before refreshing state.
         snackbarRoot.postDelayed({ refresh() }, 400)
+        startIndexing()
+    }
+
+    /**
+     * Pre-indexes the shared library in the background and shows progress.
+     * The row is visible only while a run is active and disappears when it
+     * finishes or is cancelled.
+     */
+    private fun startIndexing() {
+        if (indexing || repository.roots().isEmpty()) return
+        indexing = true
+        indexRow.visibility = View.VISIBLE
+        indexBar.isIndeterminate = true
+        tvIndex.setText(R.string.index_scanning)
+        val indexer = Indexer(this, repository)
+        activeIndexer = indexer
+        indexExecutor.execute {
+            try {
+                indexer.run { progress ->
+                    runOnUiThread { renderIndexProgress(progress) }
+                }
+            } finally {
+                activeIndexer = null
+                runOnUiThread {
+                    indexing = false
+                    indexRow.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    private fun stopIndexing() {
+        activeIndexer?.cancel()
+    }
+
+    private fun renderIndexProgress(progress: Indexer.Progress) {
+        when (progress.phase) {
+            Indexer.Phase.SCANNING -> {
+                indexBar.isIndeterminate = true
+                tvIndex.setText(R.string.index_scanning)
+            }
+
+            Indexer.Phase.COVERS -> {
+                indexBar.isIndeterminate = false
+                indexBar.max = maxOf(1, progress.total)
+                indexBar.progress = progress.done
+                tvIndex.text = getString(
+                    R.string.index_covers, progress.done, progress.total, progress.current
+                )
+            }
+        }
     }
 
     /**
@@ -170,6 +241,7 @@ class MainActivity : AppCompatActivity() {
         val (name, _) = DocumentAccess.fileMeta(contentResolver, uri)
         repository.add(SharedRoot(uri.toString(), RootKind.FILE, name))
         refresh()
+        startIndexing()
     }
 
     private fun addTreeRoot(uri: Uri) {
@@ -178,6 +250,7 @@ class MainActivity : AppCompatActivity() {
         val name = DocumentAccess.treeName(contentResolver, uri)
         repository.add(SharedRoot(uri.toString(), RootKind.TREE, name))
         refresh()
+        startIndexing()
     }
 
     private fun persistReadPermission(uri: Uri): Boolean = try {

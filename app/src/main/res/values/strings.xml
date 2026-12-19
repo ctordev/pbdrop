@@ -25,6 +25,8 @@
     <string name="hint_background">If the server stops unexpectedly, allow PB Drop to run in the background (Settings → Battery → App launch) and lock the app in the recent-tasks screen on aggressive ROMs such as EMUI.</string>
 
     <string name="error_invalid_port">Invalid port number</string>
+    <string name="index_scanning">Scanning folders…</string>
+    <string name="index_covers">Cover art %1$d/%2$d · %3$s</string>
     <string name="error_cannot_open">Cannot open file. If this repeats, re-add the file or folder in the PB Drop app — the access permission may have expired.</string>
     <string name="perm_warning">This device did not keep persistent access; the item may stop working after the app restarts.</string>
     <string name="copied">Copied: %1$s</string>
