@@ -1,0 +1,114 @@
+package org.pbdrop.android.data
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import java.io.InputStream
+
+/** Thin helpers over the Storage Access Framework. */
+object DocumentAccess {
+
+    /** Display name and size of a single document, with safe defaults. */
+    fun fileMeta(cr: ContentResolver, uri: Uri): Pair<String, Long> {
+        var name = "book"
+        var size = DocumentEntry.UNKNOWN_SIZE
+        runCatching {
+            cr.query(uri, null, null, null, null)?.use { c ->
+                val nameIdx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                val sizeIdx = c.getColumnIndex(OpenableColumns.SIZE)
+                if (c.moveToFirst()) {
+                    if (nameIdx >= 0) c.getString(nameIdx)?.let { name = it }
+                    if (sizeIdx >= 0) size = c.getLong(sizeIdx)
+                }
+            }
+        }
+        return name to size
+    }
+
+    /** Display name of a folder tree, e.g. "Documents". */
+    fun treeName(cr: ContentResolver, treeUri: Uri): String = runCatching {
+        val docId = DocumentsContract.getTreeDocumentId(treeUri)
+        val docUri = DocumentsContract.buildDocumentUri(treeUri.authority, docId)
+        val (name, _) = fileMeta(cr, docUri)
+        if (name == "book") docId.substringAfter(':', docId) else name
+    }.getOrDefault("Folder")
+
+    fun treeRootDocId(treeUri: Uri): String = DocumentsContract.getTreeDocumentId(treeUri)
+
+    /** Direct children of [parentDocId], folders first, then by name. */
+    fun listChildren(
+        cr: ContentResolver,
+        treeUri: Uri,
+        parentDocId: String,
+    ): List<DocumentEntry> {
+        val childrenUri = DocumentsContract.buildChildDocumentsUri(treeUri, parentDocId)
+        val entries = ArrayList<DocumentEntry>()
+        runCatching {
+            cr.query(childrenUri, null, null, null, null)?.use { c ->
+                val idCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val nameCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val sizeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                if (idCol < 0 || nameCol < 0) return@use
+                while (c.moveToNext()) {
+                    val docId = c.getString(idCol) ?: continue
+                    val name = c.getString(nameCol) ?: docId
+                    val mime =
+                        if (mimeCol >= 0 && !c.isNull(mimeCol)) c.getString(mimeCol) else null
+                    val size =
+                        if (sizeCol >= 0 && !c.isNull(sizeCol)) c.getLong(sizeCol)
+                        else DocumentEntry.UNKNOWN_SIZE
+                    entries.add(
+                        DocumentEntry(
+                            docId = docId,
+                            name = name,
+                            isDirectory = mime == DocumentsContract.Document.MIME_TYPE_DIR,
+                            size = size,
+                        )
+                    )
+                }
+            }
+        }
+        entries.sortWith(
+            compareByDescending<DocumentEntry> { it.isDirectory }
+                .thenBy { it.name.lowercase() }
+        )
+        return entries
+    }
+
+    fun openDocument(cr: ContentResolver, treeUri: Uri, docId: String): InputStream? =
+        runCatching {
+            cr.openInputStream(DocumentsContract.buildDocumentUri(treeUri.authority, docId))
+        }.getOrNull()
+
+    /**
+     * Walks [docIds] (resolved document ids) from the tree root and reports
+     * whether the target is a folder (with its children) or a file.
+     */
+    fun walkTree(
+        cr: ContentResolver,
+        treeUri: Uri,
+        rootDocId: String,
+        docIds: List<String>,
+    ): TreeWalk {
+        val crumbs = ArrayList<DocumentEntry>()
+        var currentDocId = rootDocId
+        for ((index, docId) in docIds.withIndex()) {
+            val match = listChildren(cr, treeUri, currentDocId)
+                .firstOrNull { it.docId == docId }
+                ?: return TreeWalk.NotFound
+            crumbs.add(match)
+            if (index == docIds.size - 1) {
+                return if (match.isDirectory) {
+                    TreeWalk.Folder(crumbs, listChildren(cr, treeUri, docId))
+                } else {
+                    TreeWalk.File(crumbs, match)
+                }
+            }
+            if (!match.isDirectory) return TreeWalk.NotFound
+            currentDocId = docId
+        }
+        return TreeWalk.Folder(crumbs, listChildren(cr, treeUri, rootDocId))
+    }
+}

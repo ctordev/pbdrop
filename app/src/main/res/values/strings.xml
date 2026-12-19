@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">PB Drop</string>
+
+    <string name="default_port">8000</string>
+
+    <string name="status_stopped">Server stopped</string>
+    <string name="status_running">Server running on port %1$d</string>
+    <string name="start_server">Start server</string>
+    <string name="stop_server">Stop server</string>
+    <string name="port_label">Port</string>
+
+    <string name="hint_addresses">Auto-detected addresses. Tap one to copy it, then open it in the e-reader browser.</string>
+    <string name="address_row">%1$s (%2$s)</string>
+
+    <string name="add_files">Add files</string>
+    <string name="add_folder">Add folder</string>
+    <string name="delete">Delete</string>
+    <string name="roots_empty">Nothing shared yet. Add files or a folder to expose them to the e-reader.</string>
+    <string name="root_kind_folder">folder</string>
+
+    <string name="open_network_settings">Wi-Fi / hotspot settings</string>
+    <string name="hint_hotspot">Tip: if the e-reader cannot see the network, set the hotspot band to 2.4 GHz. A \"no internet\" warning on the reader is normal — PB Drop works offline.</string>
+    <string name="hint_background">If the server stops unexpectedly, allow PB Drop to run in the background (Settings → Battery → App launch) and lock the app in the recent-tasks screen on aggressive ROMs such as EMUI.</string>
+
+    <string name="error_invalid_port">Invalid port number</string>
+    <string name="copied">Copied: %1$s</string>
+
+    <string name="notif_channel_name">Server status</string>
+    <string name="notif_running_title">PB Drop server is running</string>
+    <string name="notif_running_text">Books available at %1$s</string>
+    <string name="notif_error_text">Failed to start server. Is the port already in use?</string>
+    <string name="notif_stop">Stop</string>
+</resources>

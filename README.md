@@ -23,7 +23,7 @@ browser.
 4. Press **Start server**. PB Drop runs as a foreground service and shows the live address(es);
    the app auto-detects the hotspot and Wi-Fi interfaces.
 5. Connect the e-reader to the network and open the shown address in its browser,
-   e.g. `http://192.168.43.1:8080`.
+   e.g. `http://192.168.43.1:8000`.
 6. Tap a book to download it.
 
 Everything happens on the local link: no internet connection, accounts, or telemetry involved.
@@ -46,8 +46,9 @@ Everything happens on the local link: no internet connection, accounts, or telem
 ## Requirements
 
 - Android 7.0+ (minSdk 21; targets SDK 34).
-- An e-reader (or any device) with Wi-Fi and a basic web browser. Designed around PocketBook;
-  any browser-capable reader should work.
+- An e-reader (or any device) with Wi-Fi and a basic web browser. Designed around PocketBook
+  (first validation target: PocketBook Touch HD 3 / PB632); any browser-capable reader
+  should work.
 
 > Note: recent Huawei phones ship without Google services. That is fine — PB Drop has no Google
 > dependencies and installs as a plain APK.
@@ -60,6 +61,7 @@ SDK is required.
 ```sh
 ./build.sh image   # build the container image (first run downloads ~2 GB)
 ./build.sh apk     # build the debug APK
+./build.sh gradle test   # run JVM unit tests
 ./build.sh shell   # interactive shell inside the build container
 ```
 
@@ -102,22 +104,30 @@ pbdrop/
 │   └── devcontainer.json     # standard devcontainer definition
 ├── app/
 │   ├── build.gradle.kts
-│   └── src/main/
-│       ├── AndroidManifest.xml
-│       ├── java/org/pbdrop/android/
-│       │   ├── MainActivity.kt        # UI: roots, start/stop, addresses
-│       │   ├── BookServerService.kt   # foreground service hosting the server
-│       │   ├── BookHttpHandler.kt     # HTTP routes: index, browse, download
-│       │   ├── Library.kt             # persisted selection (SharedPreferences)
-│       │   ├── NetAddresses.kt        # interface/IP detection and labeling
-│       │   └── Translit.kt            # ASCII fallback names for downloads
-│       └── res/...
+│   └── src/
+│       ├── main/
+│       │   ├── AndroidManifest.xml
+│       │   ├── java/org/pbdrop/android/
+│       │   │   ├── MainActivity.kt      # single screen: roots + server control
+│       │   │   ├── data/                # shared roots, SAF access
+│       │   │   ├── server/              # HTTP server, service, router, HTML pages
+│       │   │   ├── net/                 # local address discovery
+│       │   │   └── util/                # transliteration, size formatting
+│       │   └── res/                     # layout, strings, launcher/notification icons
+│       └── test/                        # JVM unit tests
+├── tools/
+│   └── make_icon.py          # regenerates launcher and notification icons
 ├── build.gradle.kts
 ├── settings.gradle.kts
+├── gradle.properties
 ├── gradlew, gradle/wrapper/...
 ├── build.sh                  # docker-based build entry point
+├── ARCHITECTURE.md           # package layout and design notes
+├── AGENTS.md
 └── README.md
 ```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the package layout and design notes.
 
 ## Tech stack
 

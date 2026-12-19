@@ -1,0 +1,147 @@
+package org.pbdrop.android.server
+
+import android.content.Context
+import android.net.Uri
+import android.util.Base64
+import fi.iki.elonen.NanoHTTPD
+import org.pbdrop.android.data.BookRepository
+import org.pbdrop.android.data.DocumentAccess
+import org.pbdrop.android.data.RootKind
+import org.pbdrop.android.data.SharedRoot
+import org.pbdrop.android.data.TreeWalk
+import org.pbdrop.android.server.web.Pages
+import org.pbdrop.android.util.Translit
+import java.io.InputStream
+import java.net.URLEncoder
+
+/**
+ * HTTP entry point.
+ *
+ * Routes:
+ *  - GET /                         index of shared roots
+ *  - GET /b/<root>/<segments...>   browse a shared folder tree
+ *  - GET /d/<root>/<segments...>   download a shared file
+ *
+ * Segments after the root index are base64url-encoded document ids.
+ * NanoHTTPD percent-decodes the request URI before serving, and raw
+ * document ids may contain '/', '%' or other characters that would
+ * corrupt path parsing; base64url survives decoding unchanged.
+ */
+class BookHttpRouter(
+    port: Int,
+    private val context: Context,
+    private val repository: BookRepository,
+) : NanoHTTPD(port) {
+
+    override fun serve(session: IHTTPSession): Response {
+        val path = (session.uri ?: "/").substringBefore('?').trimStart('/')
+        val segments = path.split('/').filter { it.isNotEmpty() }
+        return try {
+            when {
+                segments.isEmpty() ->
+                    html(Pages.index(context.contentResolver, repository.roots()))
+
+                segments[0] == "b" && segments.size >= 2 -> {
+                    val rootIndex = segments[1].toIntOrNull()
+                    val root = rootIndex?.let { repository.roots().getOrNull(it) }
+                    if (root == null) {
+                        errorResponse("Not found")
+                    } else {
+                        html(Pages.browse(rootIndex, root, walk(root, segments.drop(2))) { encodeSegment(it) })
+                    }
+                }
+
+                segments[0] == "d" && segments.size >= 2 -> {
+                    val rootIndex = segments[1].toIntOrNull()
+                    val root = rootIndex?.let { repository.roots().getOrNull(it) }
+                    if (root == null) errorResponse("Not found") else download(root, segments.drop(2))
+                }
+
+                else -> errorResponse("Not found")
+            }
+        } catch (e: Exception) {
+            errorResponse("Internal error")
+        }
+    }
+
+    /** Resolves URL segments to a tree walk; malformed segments yield NotFound. */
+    private fun walk(root: SharedRoot, encodedSegments: List<String>): TreeWalk {
+        if (root.kind != RootKind.TREE) return TreeWalk.NotFound
+        val docIds = encodedSegments.mapNotNull { decodeSegment(it) }
+        if (docIds.size != encodedSegments.size) return TreeWalk.NotFound
+        return try {
+            val treeUri = Uri.parse(root.uri)
+            DocumentAccess.walkTree(
+                context.contentResolver,
+                treeUri,
+                DocumentAccess.treeRootDocId(treeUri),
+                docIds,
+            )
+        } catch (e: Exception) {
+            TreeWalk.NotFound
+        }
+    }
+
+    private fun download(root: SharedRoot, encodedSegments: List<String>): Response {
+        return when (root.kind) {
+            RootKind.FILE -> {
+                if (encodedSegments.isNotEmpty()) return errorResponse("Not found")
+                val uri = Uri.parse(root.uri)
+                val (name, size) = DocumentAccess.fileMeta(context.contentResolver, uri)
+                val stream = runCatching { context.contentResolver.openInputStream(uri) }
+                    .getOrNull() ?: return errorResponse("Cannot open file")
+                fileResponse(stream, name, size)
+            }
+
+            RootKind.TREE -> {
+                val walk = walk(root, encodedSegments)
+                if (walk !is TreeWalk.File) return errorResponse("Not found")
+                val treeUri = Uri.parse(root.uri)
+                val stream =
+                    DocumentAccess.openDocument(context.contentResolver, treeUri, walk.docId)
+                        ?: return errorResponse("Cannot open file")
+                fileResponse(stream, walk.entry.name, walk.entry.size)
+            }
+        }
+    }
+
+    private fun fileResponse(stream: InputStream, name: String, size: Long): Response {
+        val response = if (size >= 0) {
+            Response.newFixedLengthResponse(Response.Status.OK, MIME_OCTET_STREAM, stream, size)
+        } else {
+            Response.newChunkedResponse(Response.Status.OK, MIME_OCTET_STREAM, stream)
+        }
+        response.addHeader(
+            "Content-Disposition",
+            "attachment; filename=\"${Translit.asciiName(name)}\"; filename*=UTF-8''${percentEncode(name)}"
+        )
+        response.addHeader("Cache-Control", "no-store")
+        return response
+    }
+
+    private fun html(body: String): Response {
+        val response = Response.newFixedLengthResponse(Response.Status.OK, MIME_HTML_UTF8, body)
+        response.addHeader("Cache-Control", "no-store")
+        return response
+    }
+
+    private fun errorResponse(message: String): Response =
+        Response.newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAIN_UTF8, message)
+
+    companion object {
+        const val MIME_OCTET_STREAM = "application/octet-stream"
+
+        private const val MIME_HTML_UTF8 = "text/html; charset=utf-8"
+        private const val MIME_PLAIN_UTF8 = "text/plain; charset=utf-8"
+
+        fun encodeSegment(docId: String): String =
+            Base64.encodeToString(docId.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)
+
+        fun decodeSegment(segment: String): String? = runCatching {
+            String(Base64.decode(segment, Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
+        }.getOrNull()
+
+        private fun percentEncode(value: String): String =
+            URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+    }
+}
