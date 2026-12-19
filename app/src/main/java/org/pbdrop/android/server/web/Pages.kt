@@ -58,17 +58,22 @@ object Pages {
             return message("PB Drop", text)
         }
 
-        // Breadcrumb plus the URL chain down to the current folder.
-        val crumbs = StringBuilder()
-        crumbs.append("<a href=\"/b/$rootIndex\">").append(escape(root.name)).append("</a>")
+        // Navigation: Home link plus breadcrumb down to the current folder.
+        val nav = StringBuilder("<a href=\"/\">Home</a>")
+        nav.append(" / <a href=\"/b/$rootIndex\">").append(escape(root.name)).append("</a>")
         var chain = ""
         walk.crumbs.forEach { entry ->
             chain += "/" + encode(entry.docId)
-            crumbs.append(" / <a href=\"/b/$rootIndex$chain\">")
+            nav.append(" / <a href=\"/b/$rootIndex$chain\">")
                 .append(escape(entry.name)).append("</a>")
         }
 
+        // ".." entry navigates to the parent folder (or the index at the root).
+        val parentChain = walk.crumbs.dropLast(1).joinToString("") { "/" + encode(it.docId) }
+        val upHref = if (walk.crumbs.isEmpty()) "/" else "/b/$rootIndex$parentChain"
+
         val items = StringBuilder()
+        items.append("<li><a href=\"$upHref\">..</a> <span class=\"meta\">up</span></li>")
         if (walk.entries.isEmpty()) {
             items.append("<li class=\"meta\">Empty folder</li>")
         }
@@ -88,11 +93,12 @@ object Pages {
             }
         }
 
-        val body = "<div class=\"crumbs\">$crumbs</div><ul>$items</ul>"
+        val body = "<div class=\"crumbs\">$nav</div><ul>$items</ul>"
         return document("PB Drop — ${escape(root.name)}", body)
     }
 
-    fun message(title: String, text: String): String = document(title, "<p>$text</p>")
+    fun message(title: String, text: String): String =
+        document(title, "<p>$text</p><p><a href=\"/\">Home</a></p>")
 
     fun document(title: String, body: String): String = """
         <!DOCTYPE html>

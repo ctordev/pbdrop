@@ -30,7 +30,7 @@ object DocumentAccess {
     /** Display name of a folder tree, e.g. "Documents". */
     fun treeName(cr: ContentResolver, treeUri: Uri): String = runCatching {
         val docId = DocumentsContract.getTreeDocumentId(treeUri)
-        val docUri = DocumentsContract.buildDocumentUri(treeUri.authority, docId)
+        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
         val (name, _) = fileMeta(cr, docUri)
         if (name == "book") docId.substringAfter(':', docId) else name
     }.getOrDefault("Folder")
@@ -43,7 +43,13 @@ object DocumentAccess {
         treeUri: Uri,
         parentDocId: String,
     ): List<DocumentEntry> {
-        val childrenUri = DocumentsContract.buildChildDocumentsUri(treeUri.authority, parentDocId)
+        // Always build child URIs via the *UsingTree* variants: they keep the
+        // tree URI's path as a prefix, which is what URI-grant coverage
+        // (takePersistableUriPermission on the tree) matches against. The
+        // authority-only builders drop that prefix and get Permission Denial.
+        val childrenUri =
+            DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId)
+        Log.d("PBDrop", "listChildren query=$childrenUri")
         val entries = ArrayList<DocumentEntry>()
         runCatching {
             cr.query(childrenUri, null, null, null, null)?.use { c ->
@@ -70,6 +76,8 @@ object DocumentAccess {
                     )
                 }
             }
+        }.onFailure { e ->
+            Log.e("PBDrop", "listChildren failed for parentDocId=$parentDocId", e)
         }
         entries.sortWith(
             compareByDescending<DocumentEntry> { it.isDirectory }
@@ -80,7 +88,7 @@ object DocumentAccess {
 
     fun openDocument(cr: ContentResolver, treeUri: Uri, docId: String): InputStream? =
         try {
-            cr.openInputStream(DocumentsContract.buildDocumentUri(treeUri.authority, docId))
+            cr.openInputStream(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId))
         } catch (e: Exception) {
             Log.e("PBDrop", "openDocument failed for docId=$docId", e)
             null

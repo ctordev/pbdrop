@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.EditText
@@ -153,6 +154,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addTreeRoot(uri: Uri) {
+        Log.i(TAG, "tree uri=$uri")
         if (!persistReadPermission(uri)) showSnackbar(getString(R.string.perm_warning))
         val name = DocumentAccess.treeName(contentResolver, uri)
         repository.add(SharedRoot(uri.toString(), RootKind.TREE, name))
@@ -164,10 +166,16 @@ class MainActivity : AppCompatActivity() {
             uri,
             Intent.FLAG_GRANT_READ_URI_PERMISSION
         )
+        Log.i(TAG, "persistable grant OK for $uri")
         true
     } catch (e: SecurityException) {
         // The provider refused persistent access; serving may stop after a restart.
+        Log.w(TAG, "persistable grant refused for $uri", e)
         false
+    }
+
+    companion object {
+        private const val TAG = "PBDrop"
     }
 
     private fun refresh() {
