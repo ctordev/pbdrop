@@ -25,4 +25,16 @@ class FormatsTest {
     fun unknownSize() {
         assertEquals("?", Formats.size(-1))
     }
+
+    @Test
+    fun formatsDate() {
+        // 2026-12-19T12:00:00Z — midday UTC keeps the result stable across
+        // any reasonable test-machine timezone.
+        assertEquals("19.12.2026", Formats.date(1_797_681_600_000L))
+    }
+
+    @Test
+    fun unknownDate() {
+        assertEquals("", Formats.date(-1))
+    }
 }

@@ -3,16 +3,19 @@ package org.pbdrop.android.server
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import android.util.LruCache
 import android.util.Log
 import fi.iki.elonen.NanoHTTPD
 import org.pbdrop.android.R
 import org.pbdrop.android.data.BookRepository
+import org.pbdrop.android.data.DocumentEntry
 import org.pbdrop.android.data.DocumentAccess
 import org.pbdrop.android.data.RootKind
 import org.pbdrop.android.data.SharedRoot
 import org.pbdrop.android.data.TreeWalk
 import org.pbdrop.android.server.web.Pages
 import org.pbdrop.android.util.Translit
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URLEncoder
 
@@ -23,6 +26,8 @@ import java.net.URLEncoder
  *  - GET /                         index of shared roots
  *  - GET /b/<root>/<segments...>   browse a shared folder tree
  *  - GET /d/<root>/<segments...>   download a shared file
+ *  - GET /c/<root>/<segments...>   cover art of a shared file (EPUB), or a
+ *                                  bundled placeholder when there is none
  *
  * Segments after the root index are base64url-encoded document ids.
  * NanoHTTPD percent-decodes the request URI before serving, and raw
@@ -57,6 +62,12 @@ class BookHttpRouter(
                     val rootIndex = segments[1].toIntOrNull()
                     val root = rootIndex?.let { repository.roots().getOrNull(it) }
                     if (root == null) errorResponse("Not found") else download(root, segments.drop(2))
+                }
+
+                segments[0] == "c" && segments.size >= 2 -> {
+                    val rootIndex = segments[1].toIntOrNull()
+                    val root = rootIndex?.let { repository.roots().getOrNull(it) }
+                    if (root == null) errorResponse("Not found") else cover(root, segments.drop(2))
                 }
 
                 else -> errorResponse("Not found")
@@ -115,6 +126,46 @@ class BookHttpRouter(
         }
     }
 
+    /**
+     * Cover art for a shared file. EPUB covers are extracted from the package
+     * metadata; everything else (and EPUBs without cover art) gets the
+     * bundled placeholder, so the library page renders uniformly.
+     */
+    private fun cover(root: SharedRoot, encodedSegments: List<String>): Response {
+        val walk = walk(root, encodedSegments)
+        if (walk !is TreeWalk.File) return errorResponse("Not found")
+        val entry = walk.entry
+        val key = "${entry.docId}:${entry.lastModified}"
+        val cover = coverCache.get(key) ?: extractCover(root, entry).let {
+            (it ?: EpubCover.Cover.NO_COVER).also { cached -> coverCache.put(key, cached) }
+        }
+        return if (cover.bytes.isEmpty()) {
+            imageResponse(placeholderBytes, "image/png")
+        } else {
+            imageResponse(cover.bytes, cover.mimeType)
+        }
+    }
+
+    private fun extractCover(root: SharedRoot, entry: DocumentEntry): EpubCover.Cover? {
+        if (!entry.name.endsWith(".epub", ignoreCase = true)) return null
+        val treeUri = Uri.parse(root.uri)
+        return EpubCover.extract {
+            DocumentAccess.openDocument(context.contentResolver, treeUri, entry.docId)
+        }
+    }
+
+    private val placeholderBytes: ByteArray by lazy {
+        context.assets.open("no_cover.png").use { it.readBytes() }
+    }
+
+    private fun imageResponse(bytes: ByteArray, mimeType: String): Response {
+        val response = NanoHTTPD.newFixedLengthResponse(
+            Response.Status.OK, mimeType, ByteArrayInputStream(bytes), bytes.size.toLong()
+        )
+        response.addHeader("Cache-Control", "no-store")
+        return response
+    }
+
     private fun fileResponse(stream: InputStream, name: String, size: Long): Response {
         val contentType = MimeTypes.forFileName(name)
         val response = if (size >= 0) {
@@ -144,6 +195,11 @@ class BookHttpRouter(
 
         private const val MIME_HTML_UTF8 = "text/html; charset=utf-8"
         private const val MIME_PLAIN_UTF8 = "text/plain; charset=utf-8"
+
+        /** Cover cache, keyed by document id plus modification time. */
+        private val coverCache = object : LruCache<String, EpubCover.Cover>(8 * 1024 * 1024) {
+            override fun sizeOf(key: String, value: EpubCover.Cover): Int = value.bytes.size
+        }
 
         fun encodeSegment(docId: String): String =
             Base64.encodeToString(docId.toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP)

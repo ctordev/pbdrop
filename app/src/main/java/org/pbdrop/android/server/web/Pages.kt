@@ -3,6 +3,7 @@ package org.pbdrop.android.server.web
 import android.content.ContentResolver
 import android.net.Uri
 import org.pbdrop.android.data.DocumentAccess
+import org.pbdrop.android.data.DocumentEntry
 import org.pbdrop.android.data.RootKind
 import org.pbdrop.android.data.SharedRoot
 import org.pbdrop.android.data.TreeWalk
@@ -59,36 +60,49 @@ object Pages {
         }
 
         // Navigation: Home link plus breadcrumb down to the current folder.
+        // Ancestors are links; the current folder is plain text.
         val nav = StringBuilder("<a href=\"/\">Home</a>")
-        nav.append(" / <a href=\"/b/$rootIndex\">").append(escape(root.name)).append("</a>")
         var chain = ""
-        walk.crumbs.forEach { entry ->
-            chain += "/" + encode(entry.docId)
-            nav.append(" / <a href=\"/b/$rootIndex$chain\">")
-                .append(escape(entry.name)).append("</a>")
+        if (walk.crumbs.isEmpty()) {
+            nav.append(" / ").append(escape(root.name))
+        } else {
+            nav.append(" / <a href=\"/b/$rootIndex\">").append(escape(root.name)).append("</a>")
+            walk.crumbs.forEachIndexed { index, entry ->
+                chain += "/" + encode(entry.docId)
+                if (index == walk.crumbs.lastIndex) {
+                    nav.append(" / ").append(escape(entry.name))
+                } else {
+                    nav.append(" / <a href=\"/b/$rootIndex$chain\">")
+                        .append(escape(entry.name)).append("</a>")
+                }
+            }
         }
 
-        // ".." entry navigates to the parent folder (or the index at the root).
-        val parentChain = walk.crumbs.dropLast(1).joinToString("") { "/" + encode(it.docId) }
-        val upHref = if (walk.crumbs.isEmpty()) "/" else "/b/$rootIndex$parentChain"
-
         val items = StringBuilder()
-        items.append("<li><a href=\"$upHref\">..</a> <span class=\"meta\">up</span></li>")
+        // ".." goes one level up inside the tree. At the tree root there is
+        // no parent, so the Home crumb is the only way out.
+        if (walk.crumbs.isNotEmpty()) {
+            val parentChain =
+                walk.crumbs.dropLast(1).joinToString("") { "/" + encode(it.docId) }
+            items.append("<li><a href=\"/b/$rootIndex$parentChain\">..</a>")
+                .append(" <span class=\"meta\">up</span></li>")
+        }
         if (walk.entries.isEmpty()) {
             items.append("<li class=\"meta\">Empty folder</li>")
         }
         walk.entries.forEach { entry ->
             val seg = encode(entry.docId)
+            val meta = metaSpan(entry)
             if (entry.isDirectory) {
                 items.append("<li><a href=\"/b/$rootIndex$chain/$seg\">")
-                    .append(escape(entry.name)).append("/</a></li>")
+                    .append(escape(entry.name)).append("/</a>").append(meta).append("</li>")
             } else {
-                val meta = if (entry.size >= 0) {
-                    " <span class=\"meta\">(" + Formats.size(entry.size) + ")</span>"
+                val cover = if (entry.name.endsWith(".epub", ignoreCase = true)) {
+                    "<img class=\"cover\" src=\"/c/$rootIndex$chain/$seg\" alt=\"\">"
                 } else {
                     ""
                 }
-                items.append("<li><a href=\"/d/$rootIndex$chain/$seg\">")
+                items.append("<li>$cover<a href=\"/d/$rootIndex$chain/$seg\">")
                     .append(escape(entry.name)).append("</a>").append(meta).append("</li>")
             }
         }
@@ -113,6 +127,7 @@ object Pages {
         ul { list-style: none; padding: 0; margin: 8px 0; }
         li { margin: 12px 0; }
         a { display: inline-block; padding: 4px 2px; color: #0d47a1; text-decoration: none; word-break: break-all; }
+        img.cover { height: 44px; vertical-align: middle; margin-right: 10px; border-radius: 2px; }
         .meta { color: #666666; font-size: 14px; }
         .crumbs { font-size: 14px; color: #666666; margin-bottom: 8px; }
         .footer { margin-top: 24px; font-size: 12px; color: #999999; }
@@ -130,4 +145,14 @@ object Pages {
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
+
+    /** Size and modification date of a listing row, when known. */
+    private fun metaSpan(entry: DocumentEntry): String {
+        val parts = ArrayList<String>()
+        if (entry.size >= 0) parts.add(Formats.size(entry.size))
+        val date = Formats.date(entry.lastModified)
+        if (date.isNotEmpty()) parts.add(date)
+        if (parts.isEmpty()) return ""
+        return " <span class=\"meta\">(" + parts.joinToString(" \u00b7 ") + ")</span>"
+    }
 }

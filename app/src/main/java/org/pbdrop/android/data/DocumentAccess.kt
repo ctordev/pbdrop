@@ -57,6 +57,7 @@ object DocumentAccess {
                 val nameCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
                 val mimeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
                 val sizeCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val modCol = c.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
                 if (idCol < 0 || nameCol < 0) return@use
                 while (c.moveToNext()) {
                     val docId = c.getString(idCol) ?: continue
@@ -66,12 +67,16 @@ object DocumentAccess {
                     val size =
                         if (sizeCol >= 0 && !c.isNull(sizeCol)) c.getLong(sizeCol)
                         else DocumentEntry.UNKNOWN_SIZE
+                    val modified =
+                        if (modCol >= 0 && !c.isNull(modCol)) c.getLong(modCol)
+                        else DocumentEntry.UNKNOWN_TIME
                     entries.add(
                         DocumentEntry(
                             docId = docId,
                             name = name,
                             isDirectory = mime == DocumentsContract.Document.MIME_TYPE_DIR,
                             size = size,
+                            lastModified = modified,
                         )
                     )
                 }
@@ -80,7 +85,10 @@ object DocumentAccess {
             Log.e("PBDrop", "listChildren failed for parentDocId=$parentDocId", e)
         }
         entries.sortWith(
+            // Folders first, then newest files on top (like an e-reader library),
+            // then alphabetically. Unknown timestamps sink to the bottom.
             compareByDescending<DocumentEntry> { it.isDirectory }
+                .thenByDescending { it.lastModified }
                 .thenBy { it.name.lowercase() }
         )
         return entries
