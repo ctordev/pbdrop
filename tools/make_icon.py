@@ -2,8 +2,9 @@
 """Regenerate PB Drop launcher and notification icons.
 
 Design: an open book radiating Wi-Fi arcs — books served over a local
-network. Launcher icons are drawn on an indigo rounded square; the
-notification icon is a plain white silhouette for the status bar.
+network. Launcher icons are drawn on a brand-yellow rounded square with a
+dark glyph; the notification icon is a plain white silhouette for the
+status bar.
 
 Usage (from the repository root):
     python3 tools/make_icon.py
@@ -16,8 +17,9 @@ RES_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "res"
 )
 
-BG = (26, 35, 126, 255)  # indigo 900
-FG = (255, 255, 255, 255)
+BG = (255, 196, 0, 255)   # brand yellow (amber A400)
+FG = (32, 26, 0, 255)     # near-black brown for contrast on yellow
+NOTIFY_FG = (255, 255, 255, 255)  # status-bar silhouette must be light
 
 DENSITIES = {
     "mdpi": 48,
@@ -56,7 +58,7 @@ def make_launcher() -> Image.Image:
 
 def make_notify_icon(size: int = 96) -> Image.Image:
     glyph = Image.new("RGBA", (CANVAS, CANVAS), (0, 0, 0, 0))
-    draw_glyph(ImageDraw.Draw(glyph), FG)
+    draw_glyph(ImageDraw.Draw(glyph), NOTIFY_FG)
     cropped = glyph.crop(glyph.getbbox())
 
     margin = int(size * 0.08)

@@ -1,0 +1,18 @@
+<resources>
+    <!-- Dark theme overrides; Theme.Material3.DayNight switches automatically. -->
+    <color name="primary">#FFD54F</color>
+    <color name="on_primary">#3A2E00</color>
+    <color name="primary_container">#5C4400</color>
+    <color name="on_primary_container">#FFE082</color>
+    <color name="secondary_container">#5C4400</color>
+    <color name="on_secondary_container">#FFE082</color>
+    <color name="surface">#1A1610</color>
+    <color name="surface_variant">#4A4436</color>
+    <color name="on_surface">#EAE4D8</color>
+    <color name="on_surface_variant">#CFC5B4</color>
+    <color name="outline">#988F7E</color>
+    <color name="brand">#FFC400</color>
+    <color name="on_brand">#201A00</color>
+    <color name="success">#7ED081</color>
+    <color name="danger">#F2B8B5</color>
+</resources>

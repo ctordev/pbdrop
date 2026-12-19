@@ -14,6 +14,8 @@
 
     <string name="add_files">Add files</string>
     <string name="add_folder">Add folder</string>
+    <string name="section_shared">Shared books</string>
+    <string name="section_tips">Tips</string>
     <string name="delete">Delete</string>
     <string name="roots_empty">Nothing shared yet. Add files or a folder to expose them to the e-reader.</string>
     <string name="root_kind_folder">folder</string>
