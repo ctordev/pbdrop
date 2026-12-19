@@ -101,6 +101,24 @@ A Gradle dependency cache is kept in the `pbdrop-gradle` Docker volume to speed 
 - **Security:** the server is plain HTTP and reachable by anyone connected to the same network.
   Use it on trusted networks and press **Stop** when you are done.
 
+## Why not run a server on the e-reader itself?
+
+Community tools (KOReader, inkshelf, Easy Connect) can turn a PocketBook into a Wi-Fi file
+server with SSH/FTP/OPDS. However, **every one of them must be installed by copying files into
+the device's internal `applications/` folder** — reachable only through USB mass storage (or
+hardware-level access such as a UART console). Stock firmware offers no network installation
+path:
+
+- the built-in browser downloads files but has no handler that installs or executes them;
+- firmware updates are signature-verified, and placing an update package on the device already
+  requires USB;
+- known privilege-escalation research for InkView assumes code execution was achieved through
+  physical access first.
+
+So when an e-reader's USB port is dead, a phone-side server like PB Drop is the only wireless
+option for loading books. If the port is ever repaired, installing KOReader or Easy Connect then
+unlocks permanent Wi-Fi file transfer straight to the reader.
+
 ## Project structure
 
 ```
