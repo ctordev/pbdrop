@@ -68,10 +68,10 @@ SDK is required.
 Alternatively, open the project with VS Code Dev Containers or the devcontainer CLI — they use the
 same `.devcontainer/` definition.
 
-The Gradle wrapper is committed. The build produces:
+The Gradle wrapper is committed. `./build.sh apk` produces a sideload-ready APK:
 
 ```
-app/build/outputs/apk/debug/app-debug.apk
+bin/pbdrop-debug.apk
 ```
 
 A Gradle dependency cache is kept in the `pbdrop-gradle` Docker volume to speed up rebuilds.

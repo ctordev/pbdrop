@@ -12,6 +12,8 @@ IMAGE="${IMAGE:-pbdrop-builder}"
 GRADLE_VOL="${GRADLE_VOL:-pbdrop-gradle}"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 WORKSPACE="/workspace"
+APK_PATH="$ROOT/app/build/outputs/apk/debug/app-debug.apk"
+APK_OUTPUT="$ROOT/bin/pbdrop-debug.apk"
 
 build_image() {
     docker build -f "$ROOT/.devcontainer/Dockerfile" -t "$IMAGE" "$ROOT"
@@ -36,8 +38,10 @@ case "${1:-apk}" in
     apk)
         build_image
         run_in_image ./gradlew assembleDebug
+        mkdir -p "$ROOT/bin"
+        cp "$APK_PATH" "$APK_OUTPUT"
         echo
-        echo "APK: app/build/outputs/apk/debug/app-debug.apk"
+        echo "APK: bin/pbdrop-debug.apk"
         ;;
     gradle)
         shift
