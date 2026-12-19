@@ -98,7 +98,11 @@ class BookHttpRouter(
                 if (walk !is TreeWalk.File) return errorResponse("Not found")
                 val treeUri = Uri.parse(root.uri)
                 val stream =
-                    DocumentAccess.openDocument(context.contentResolver, treeUri, walk.docId)
+                    DocumentAccess.openDocument(
+                        context.contentResolver,
+                        treeUri,
+                        walk.entry.docId
+                    )
                         ?: return errorResponse("Cannot open file")
                 fileResponse(stream, walk.entry.name, walk.entry.size)
             }
@@ -107,9 +111,9 @@ class BookHttpRouter(
 
     private fun fileResponse(stream: InputStream, name: String, size: Long): Response {
         val response = if (size >= 0) {
-            Response.newFixedLengthResponse(Response.Status.OK, MIME_OCTET_STREAM, stream, size)
+            NanoHTTPD.newFixedLengthResponse(Response.Status.OK, MIME_OCTET_STREAM, stream, size)
         } else {
-            Response.newChunkedResponse(Response.Status.OK, MIME_OCTET_STREAM, stream)
+            NanoHTTPD.newChunkedResponse(Response.Status.OK, MIME_OCTET_STREAM, stream)
         }
         response.addHeader(
             "Content-Disposition",
@@ -120,13 +124,13 @@ class BookHttpRouter(
     }
 
     private fun html(body: String): Response {
-        val response = Response.newFixedLengthResponse(Response.Status.OK, MIME_HTML_UTF8, body)
+        val response = NanoHTTPD.newFixedLengthResponse(Response.Status.OK, MIME_HTML_UTF8, body)
         response.addHeader("Cache-Control", "no-store")
         return response
     }
 
     private fun errorResponse(message: String): Response =
-        Response.newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAIN_UTF8, message)
+        NanoHTTPD.newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAIN_UTF8, message)
 
     companion object {
         const val MIME_OCTET_STREAM = "application/octet-stream"

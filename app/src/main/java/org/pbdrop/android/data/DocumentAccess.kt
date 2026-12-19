@@ -42,7 +42,7 @@ object DocumentAccess {
         treeUri: Uri,
         parentDocId: String,
     ): List<DocumentEntry> {
-        val childrenUri = DocumentsContract.buildChildDocumentsUri(treeUri, parentDocId)
+        val childrenUri = DocumentsContract.buildChildDocumentsUri(treeUri.authority, parentDocId)
         val entries = ArrayList<DocumentEntry>()
         runCatching {
             cr.query(childrenUri, null, null, null, null)?.use { c ->
