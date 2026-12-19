@@ -29,6 +29,21 @@ object CoverArt {
 
     private val registry = CoverExtractorRegistry(EXTRACTORS)
 
+    /** Formats the best-effort scanner attempts even without a container. */
+    private val BEST_EFFORT_SCAN = setOf("pdf", "djvu")
+
+    /**
+     * Whether the previewers will attempt cover art for [fileName]: any
+     * format with a dedicated extractor, plus the best-effort scan formats.
+     * Plain text formats (txt, html, ...) keep the document tile, because
+     * scanning them can never yield anything.
+     */
+    fun supportsPreview(fileName: String): Boolean {
+        val extension = fileName.substringAfterLast('.', "").lowercase()
+        return EXTRACTORS.any { !it.fallback && extension in it.extensions } ||
+            extension in BEST_EFFORT_SCAN
+    }
+
     /** Extracts a cover for [fileName], or null when there is none. */
     fun extract(fileName: String, source: CoverSource): Cover? =
         registry.extract(fileName, source)

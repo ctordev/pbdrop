@@ -27,6 +27,8 @@ class PagesTest {
             entries = listOf(
                 entry("Novels", dir = true),
                 entry("book.epub", dir = false),
+                entry("book.mobi", dir = false),
+                entry("scan.pdf", dir = false),
                 entry("notes.txt", dir = false),
             ),
         )
@@ -35,8 +37,9 @@ class PagesTest {
         // Folders get the folder tile and a trailing slash.
         assertTrue(html.contains("tile_folder.png"))
         assertTrue(html.contains(">Novels/<"))
-        // EPUB files get the cover route; other files the document tile.
+        // Every format the previewers attempt gets the cover route...
         assertTrue(html.contains("/c/0/SEG"))
+        // ...while plain text keeps the document tile.
         assertTrue(html.contains("tile_file.png"))
         // The tree root has no parent, so no up tile.
         assertFalse(html.contains("tile_up.png"))

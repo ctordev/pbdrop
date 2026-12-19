@@ -4,6 +4,7 @@ import org.pbdrop.android.data.DocumentEntry
 import org.pbdrop.android.data.RootKind
 import org.pbdrop.android.data.SharedRoot
 import org.pbdrop.android.data.TreeWalk
+import org.pbdrop.android.preview.CoverArt
 import org.pbdrop.android.util.Formats
 
 /**
@@ -37,7 +38,7 @@ object Pages {
                 RootKind.FILE -> {
                     val (name, size) = metaProvider(root)
                     val art =
-                        if (name.endsWith(".epub", ignoreCase = true)) "/c/$i" else TILE_FILE
+                        if (CoverArt.supportsPreview(name)) "/c/$i" else TILE_FILE
                     tiles.append(tile("/d/$i", art, name, sizeMeta(size)))
                 }
             }
@@ -94,10 +95,11 @@ object Pages {
                     tile("/b/$rootIndex$chain/$seg", TILE_FOLDER, entry.name + "/", entryMeta(entry))
                 )
             } else {
-                // EPUB files show their cover art; other files get the
-                // document tile so folders and files stay visually distinct.
+                // Any format the previewers can attempt gets a cover tile
+                // (real art or placeholder); plain text keeps the document
+                // tile so folders and files stay visually distinct.
                 val art =
-                    if (entry.name.endsWith(".epub", ignoreCase = true)) {
+                    if (CoverArt.supportsPreview(entry.name)) {
                         "/c/$rootIndex$chain/$seg"
                     } else {
                         TILE_FILE
